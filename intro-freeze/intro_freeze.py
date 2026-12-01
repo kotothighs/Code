@@ -340,7 +340,7 @@ def render(cfg):
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", tmp_v, "-i", tmp_a, "-i", music["file"],
                         "-filter_complex", fc.replace("{fade}", f"{max(dur - 0.8, 0):.2f}"),
                         "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
-                        "-shortest", "-movflags", "+faststart", out], check=True)
+                        "-shortest", "-movflags", "+faststart"] + (["-t", f"{dur:.3f}"] if music.get("cut_at_end") else []) + [out], check=True)
     else:
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", tmp_v, "-i", tmp_a, "-c:v", "copy",
                         "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", out], check=True)

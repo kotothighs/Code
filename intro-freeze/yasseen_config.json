@@ -30,6 +30,7 @@
     "at": 3.72,
     "fade_in": 0.4,
     "volume": 0.9,
-    "clip_volume": 0.35
+    "clip_volume": 0.35,
+    "cut_at_end": true
   }
 }
