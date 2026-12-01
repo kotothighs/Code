@@ -324,8 +324,22 @@ def render(cfg):
     segments.append(("src", last_t, probe_duration(src)))
 
     make_audio(src, tmp_a, segments)
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", tmp_v, "-i", tmp_a, "-c:v", "copy",
-                    "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", out], check=True)
+    music = cfg.get("music")
+    if music:
+        # Optional background track: {"file", "start" (sec into song), "volume", "clip_volume"}
+        mv, cv = music.get("volume", 0.9), music.get("clip_volume", 0.35)
+        fc = (f"[1:a]volume={cv}[c];"
+              f"[2:a]atrim=start={music.get('start', 0)},asetpts=PTS-STARTPTS,volume={mv},"
+              f"afade=t=out:st={{fade}}:d=0.8[m];"
+              f"[c][m]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]")
+        dur = probe_duration(tmp_v)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", tmp_v, "-i", tmp_a, "-i", music["file"],
+                        "-filter_complex", fc.replace("{fade}", f"{max(dur - 0.8, 0):.2f}"),
+                        "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+                        "-shortest", "-movflags", "+faststart", out], check=True)
+    else:
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", tmp_v, "-i", tmp_a, "-c:v", "copy",
+                        "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", out], check=True)
     os.remove(tmp_v); os.remove(tmp_a)
     print("wrote", out)
 
