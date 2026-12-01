@@ -3,8 +3,33 @@
   "output": "/tmp/claude-0/-home-user-Code/2a06d634-a917-5305-8091-b992a662f631/scratchpad/yasseen_intro.mp4",
   "fps": 30,
   "intros": [
-    {"at": 4.22, "name": "Yasseen", "badge": "@yac33n", "badge_color": [0, 149, 246],
-     "stat": "200K followers", "side": "left", "y": 0.44, "max_width": 0.6,
-     "focus": [0.5, 0.25], "hold": 3.0}
-  ]
+    {
+      "at": 4.22,
+      "name": "Yasseen",
+      "badge": "@yac33n",
+      "badge_color": [
+        0,
+        149,
+        246
+      ],
+      "stat": "200K followers",
+      "side": "left",
+      "y": 0.44,
+      "max_width": 0.6,
+      "focus": [
+        0.5,
+        0.25
+      ],
+      "hold": 3.0
+    }
+  ],
+  "music": {
+    "file": "/root/.claude/uploads/2a06d634-a917-5305-8091-b992a662f631/b2c6744e-ScreenRecording_11-30-2026_22-37-37_1.mp4",
+    "start": 1.6,
+    "end": 8.6,
+    "at": 3.72,
+    "fade_in": 0.4,
+    "volume": 0.9,
+    "clip_volume": 0.35
+  }
 }
