@@ -330,6 +330,8 @@ def render(cfg):
         mv, cv = music.get("volume", 0.9), music.get("clip_volume", 0.35)
         fc = (f"[1:a]volume={cv}[c];"
               f"[2:a]atrim=start={music.get('start', 0)},asetpts=PTS-STARTPTS,volume={mv},"
+              f"afade=t=in:st=0:d={music.get('fade_in', 0)},"
+              f"adelay={int(music.get('at', 0) * 1000)}:all=1,"
               f"afade=t=out:st={{fade}}:d=0.8[m];"
               f"[c][m]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]")
         dur = probe_duration(tmp_v)
