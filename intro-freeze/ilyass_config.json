@@ -1,0 +1,35 @@
+{
+  "input": "/root/.claude/uploads/2a06d634-a917-5305-8091-b992a662f631/ef2dae2b-D8267095-CB96-419D-9AF2-004D5D360A20.mov",
+  "output": "/tmp/claude-0/-home-user-Code/2a06d634-a917-5305-8091-b992a662f631/scratchpad/curly_intro.mp4",
+  "fps": 30,
+  "intros": [
+    {
+      "at": 14.5,
+      "name": "Ilyass",
+      "badge": "@ilyass.archive",
+      "side": "left",
+      "y": 0.17,
+      "max_width": 0.6,
+      "focus": [
+        0.5,
+        0.35
+      ],
+      "hold": 3.0,
+      "badge_color": [
+        0,
+        149,
+        246
+      ],
+      "stat": "50K followers"
+    }
+  ],
+  "music": {
+    "file": "/root/.claude/uploads/2a06d634-a917-5305-8091-b992a662f631/b2c6744e-ScreenRecording_11-30-2026_22-37-37_1.mp4",
+    "start": 1.6,
+    "end": 8.6,
+    "at": 14.0,
+    "fade_in": 0.4,
+    "volume": 0.9,
+    "clip_volume": 0.35
+  }
+}

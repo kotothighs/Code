@@ -134,10 +134,10 @@ def text_layer(text, font, squash=0.80, fill=(255, 255, 255)):
     return im
 
 
-def check_icon(d):
+def check_icon(d, color=SPOTIFY_GREEN):
     im = Image.new("RGBA", (d * 4, d * 4), (0, 0, 0, 0))
     dr = ImageDraw.Draw(im)
-    dr.ellipse((0, 0, d * 4 - 1, d * 4 - 1), fill=SPOTIFY_GREEN + (255,))
+    dr.ellipse((0, 0, d * 4 - 1, d * 4 - 1), fill=tuple(color) + (255,))
     s = d * 4
     dr.line([(s * .27, s * .53), (s * .44, s * .69), (s * .74, s * .35)], fill="white",
             width=int(s * .12), joint="curve")
@@ -158,7 +158,7 @@ def build_card(intro):
     lines = []
     if intro.get("badge"):
         b = text_layer(intro["badge"], small, squash=0.86)
-        ic = check_icon(int(b.height * 0.78))
+        ic = check_icon(int(b.height * 0.78), intro.get("badge_color", SPOTIFY_GREEN))
         row = Image.new("RGBA", (ic.width + 10 + b.width, max(ic.height, b.height)), (0, 0, 0, 0))
         row.alpha_composite(ic, (0, (row.height - ic.height) // 2))
         row.alpha_composite(b, (ic.width + 10, (row.height - b.height) // 2))
@@ -329,12 +329,14 @@ def render(cfg):
         # Optional background track: {"file", "start" (sec into song), "volume", "clip_volume"}
         mv, cv = music.get("volume", 0.9), music.get("clip_volume", 0.35)
         fc = (f"[1:a]volume={cv}[c];"
-              f"[2:a]atrim=start={music.get('start', 0)},asetpts=PTS-STARTPTS,volume={mv},"
+              f"[2:a]atrim=start={music.get('start', 0)}{(':end=%s' % music['end']) if music.get('end') else ''},asetpts=PTS-STARTPTS,volume={mv},"
               f"afade=t=in:st=0:d={music.get('fade_in', 0)},"
               f"adelay={int(music.get('at', 0) * 1000)}:all=1,"
               f"afade=t=out:st={{fade}}:d=0.8[m];"
               f"[c][m]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]")
         dur = probe_duration(tmp_v)
+        mlen = (music.get("end") or probe_duration(music["file"])) - music.get("start", 0)
+        dur = min(dur, music.get("at", 0) + mlen)  # fade out where the song (or video) ends
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", tmp_v, "-i", tmp_a, "-i", music["file"],
                         "-filter_complex", fc.replace("{fade}", f"{max(dur - 0.8, 0):.2f}"),
                         "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
