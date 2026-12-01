@@ -19,8 +19,8 @@
     }
   ],
   "music": {
-    "file": "SONG_FILE_HERE",
-    "start": 0,
+    "file": "/root/.claude/uploads/2a06d634-a917-5305-8091-b992a662f631/cbb41d19-LIGHTSKIN_TIK_TOK_COMPILATION.mp3",
+    "start": 2.5,
     "at": 3.0,
     "fade_in": 0.4,
     "volume": 0.9,
