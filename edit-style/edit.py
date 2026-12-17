@@ -124,13 +124,44 @@ def score_footage(path, t_in, t_out, tmp):
     return out, t_out
 
 
+IMG_EXT = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".bmp"}
+
+
+def is_image(path):
+    return os.path.splitext(path)[1].lower() in IMG_EXT
+
+
 def build_pool(specs, tmp):
     pool = []
     for s in specs:
         path, a, b = parse_clip(s)
+        if is_image(path):
+            from PIL import Image, ImageOps
+            im = ImageOps.exif_transpose(Image.open(path)).convert("L").resize((32, 18))
+            g = np.asarray(im, np.float32)
+            # a still never runs out; fake mild motion because it gets a slow push-in
+            pool.append(dict(path=path, start=0.0, end=1e6, image=True,
+                             wins=[(0.0, float(g.mean()), 2.0, float(g.std()))], used=[]))
+            continue
         wins, end = score_footage(path, a, b, tmp)
-        pool.append(dict(path=path, start=a, end=end, wins=wins, used=[]))
+        pool.append(dict(path=path, start=a, end=end, wins=wins, used=[], image=False))
     return pool
+
+
+def pick_in_order(pool, k, need):
+    """Sequential mode: shot k uses clip k (cycling); returns (path, t, speed)."""
+    c = pool[k % len(pool)]
+    if c["image"]:
+        return c["path"], 0.0, 1.0
+    rng_len = c["end"] - c["start"]
+    off = sum(1 for _ in c["used"]) * need
+    if rng_len >= need:
+        t = c["start"] + (off % max(1e-3, rng_len - need + 1e-3))
+        speed = 1.0
+    else:  # range shorter than the slot: stretch it (slow motion)
+        t, speed = c["start"], max(0.4, rng_len / need)
+    c["used"].append((c["path"], t))
+    return c["path"], t, speed
 
 
 def pick_shot(pool, need, style, rng):
@@ -140,7 +171,7 @@ def pick_shot(pool, need, style, rng):
         c = rng.choice(pool)
         if c["end"] - c["start"] < need + 0.05:
             continue
-        t = rng.uniform(c["start"], c["end"] - need)
+        t = 0.0 if c.get("image") else rng.uniform(c["start"], c["end"] - need)
         w = [x for x in c["wins"] if t <= x[0] <= t + need] or c["wins"][:1]
         luma = np.mean([x[1] for x in w]); mot = np.mean([x[2] for x in w])
         std = np.mean([x[3] for x in w])
@@ -160,21 +191,52 @@ def pick_shot(pool, need, style, rng):
 
 
 # ---------------------------------------------------------------- plan
-def plan_cuts(a, start, dur, style, rng):
+def parse_sections(spec):
+    """'11:calm,14:loud,29.6:calm' -> [(11.0,'calm'), ...] (song time)."""
+    out = []
+    for item in spec.split(","):
+        t, m = item.split(":")
+        out.append((float(t), m.strip()))
+    return sorted(out)
+
+
+def plan_cuts(a, start, dur, style, rng, sections=None):
     beats = [b for b in a["beats"] if start - 1e-3 <= b <= start + dur + 1e-3]
     period = 60.0 / a["tempo"] if a["tempo"] > 0 else 0.45
     if len(beats) < 4:  # fallback grid
         beats = list(np.arange(start, start + dur, period))
     grid = [start] + [b for b in beats if b > start + 0.05] + [start + dur]
+    bounds = set()
+    if sections:  # snap each section boundary onto the grid so a cut lands on it
+        for t, _ in sections:
+            if start + 0.05 < t < start + dur - 0.05:
+                j = int(np.argmin([abs(g - t) for g in grid]))
+                if abs(grid[j] - t) > 0.12:
+                    grid.insert(j + (grid[j] < t), t)
+                    grid.sort()
+                    j = grid.index(t)
+                bounds.add(j)
     es = [energy_at(a, grid[i], grid[i] + 1.0) for i in range(len(grid))]
     thr = np.percentile(es, 55)
+
+    def mode_at(i):
+        m = None
+        for t, md in (sections or []):
+            if grid[i] >= t - 0.12:
+                m = md
+        return m
+
     shots, i, n = [], 0, 0
     while i < len(grid) - 1:
-        loud = es[i] >= thr
+        m = mode_at(i)
+        loud = (m == "loud") if m else es[i] >= thr
         k = style["beats_loud"] if loud else style["beats_quiet"]
         if style["beats_quiet"] >= 2 and not loud and rng.random() < 0.25:
             k = max(1, k // 2)
         j = min(i + k, len(grid) - 1)
+        nb = [b for b in bounds if i < b < j]
+        if nb:
+            j = min(nb)
         t0, t1 = grid[i], grid[j]
         # stutter: split a loud beat into two half-beat shots of the same source
         if style["stutter"] and loud and n % 8 == 7 and t1 - t0 > 0.2:
@@ -184,6 +246,9 @@ def plan_cuts(a, start, dur, style, rng):
         else:
             shots.append(dict(t0=t0, t1=t1, loud=loud))
         i, n = j, n + 1
+    while len(shots) > 1 and shots[-1]["t1"] - shots[-1]["t0"] < 0.2:  # no slivers at the end
+        tail = shots.pop()
+        shots[-1]["t1"] = tail["t1"]
     return shots, thr
 
 
@@ -210,7 +275,34 @@ def fx_filter(fx, W, H, dur):
     return None
 
 
+def render_still(i, path, shot, W, H, tmp, rng):
+    dur = shot["t1"] - shot["t0"]
+    n = max(1, round(dur * FPS))
+    fx = shot.get("fx", "none")
+    push = rng.choice([1, -1])            # push in or pull out
+    z0, z1 = (1.0, 1.10) if push > 0 else (1.10, 1.0)
+    z = f"{z0}+({z1}-{z0})*on/{n}"
+    if fx == "zoom":
+        z = f"({z})+0.18*max(0,1-on/8)"
+    dx, dy = rng.uniform(-0.03, 0.03), rng.uniform(-0.03, 0.03)
+    vf = [f"scale={int(W*1.5)//2*2}:{int(H*1.5)//2*2}:force_original_aspect_ratio=increase",
+          f"crop={int(W*1.5)//2*2}:{int(H*1.5)//2*2}", "setsar=1",
+          f"zoompan=z='{z}':d={n}:x='iw/2-(iw/zoom/2)+iw*{dx:.3f}*on/{n}':"
+          f"y='ih/2-(ih/zoom/2)+ih*{dy:.3f}*on/{n}':s={W}x{H}:fps={FPS}"]
+    f = fx_filter(fx, W, H, dur) if fx != "zoom" else None
+    if f:
+        vf.append(f)
+    vf.append("format=yuv420p")
+    out = os.path.join(tmp, f"shot_{i:04d}.mp4")
+    run(["ffmpeg", "-v", "error", "-y", "-i", path, "-vf", ",".join(vf),
+         "-frames:v", str(n), "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "16",
+         "-r", str(FPS), out])
+    return out
+
+
 def render_shot(i, path, t, shot, style, W, H, tmp, rng, speed=1.0):
+    if is_image(path):
+        return render_still(i, path, shot, W, H, tmp, rng)
     dur = shot["t1"] - shot["t0"]
     nframes = max(1, round(dur * FPS))
     src = dur * speed
@@ -250,6 +342,12 @@ def word_times(lines, onsets, song_end):
     events = []
     for k, (t, text) in enumerate(lines):
         nxt = lines[k + 1][0] if k + 1 < len(lines) else min(t + 4, song_end)
+        if "<" in text:  # word-level times given
+            toks = re.findall(r"<(\d+):(\d+(?:\.\d+)?)>\s*(\S+)", text)
+            if toks:
+                events.append(dict(words=[w for _, _, w in toks],
+                                   times=[int(m) * 60 + float(x) for m, x, _ in toks], end=nxt))
+            continue
         words = text.split()
         if not words:
             continue
@@ -356,6 +454,10 @@ def main():
     ap.add_argument("--title", help="title card text (dreamy style)")
     ap.add_argument("--letterbox", action="store_true")
     ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--sections", help="song-time map, e.g. '11:calm,14:loud,29.6:calm'")
+    ap.add_argument("--order", action="store_true",
+                    help="use the clips in the given order, one per shot (cycling)")
+    ap.add_argument("--fx", help="comma list 'shot_index:fx' to force effects, e.g. 5:flash,9:zoom")
     ap.add_argument("--plan-only", action="store_true", help="print the cut plan and stop")
     ap.add_argument("--out", default="edit.mp4")
     ap.add_argument("--keep", action="store_true", help="keep temp dir")
@@ -375,21 +477,32 @@ def main():
     print(f"tempo {a['tempo']:.1f} BPM | section {start:.2f}-{start+dur:.2f}s"
           + (f" | drop ~{drop:.1f}s" if drop is not None else ""))
 
-    shots, thr = plan_cuts(a, start, dur, style, rng)
+    shots, thr = plan_cuts(a, start, dur, style, rng,
+                           parse_sections(args.sections) if args.sections else None)
     pool = build_pool(args.clips, tmp)
-    prev = None
+    prev, k = None, 0
     for s in shots:
         d = s["t1"] - s["t0"]
         s["speed"] = 0.7 if (not s["loud"] and rng.random() < style["slowmo"]) else 1.0
         if s.get("stutter") == "b" and prev:
             s["path"], s["src"] = prev["path"], prev["src"]
+        elif args.order:
+            s["path"], s["src"], sp = pick_in_order(pool, k, d * s["speed"] + 0.05)
+            s["speed"] = min(s["speed"], sp)
+            k += 1
         else:
             s["path"], s["src"] = pick_shot(pool, d * s["speed"] + 0.1, style, rng)
+        if is_image(s["path"]):
+            s["speed"] = 1.0
         s["fx"] = (rng.choice(style["fx_loud"]) if s["loud"] and rng.random() < style["fx_prob"]
                    else "none")
         prev = s
-    for s in shots:
-        print(f"  {s['t0']-start:6.2f}-{s['t1']-start:6.2f}  {'LOUD' if s['loud'] else 'calm'} "
+    for item in (args.fx.split(",") if args.fx else []):
+        idx, name = item.split(":")
+        if int(idx) < len(shots):
+            shots[int(idx)]["fx"] = name
+    for n_, s in enumerate(shots):
+        print(f"  #{n_:<3d}{s['t0']-start:6.2f}-{s['t1']-start:6.2f}  {'LOUD' if s['loud'] else 'calm'} "
               f"{s['fx']:9s} x{s['speed']}  {os.path.basename(s['path'])}@{s['src']:.2f}")
     if args.plan_only:
         return
