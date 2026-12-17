@@ -44,6 +44,12 @@ The numbers below were measured from the files with ffmpeg + librosa, not guesse
 - Grade: **pink/magenta wash**, soft glow, **letterbox bars** (cinematic).
 - Text: a big **script/serif title** (artist name) with a small "color by" credit.
 
+### E. `vintage` (added on request: "a more vintage aesthetic")
+- Looks like an old film or camcorder tape: 18 fps cadence, gate weave, flicker, lifted warm blacks,
+  yellowed highlights, a red-orange glow (halation) around lights, heavy grain, dust and scratches.
+- 3:4 frame, with an orange date stamp in the bottom-right corner like a cheap digital camera.
+- An orange light-leak burn replaces the white flash on the drop and on accent shots.
+
 ## 3. Editing rules I'll follow
 
 1. **Pick the music section first.** Take the hook or a hard verse. The edit lasts as long as that section (10–25 s by default).

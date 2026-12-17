@@ -22,11 +22,12 @@ python edit.py --clips footage/*.mp4 --audio song.mp3 \
 |---|---|
 | `--clips` | Video files. Limit one to a range with `clip.mp4@12-30`. |
 | `--audio` | The song, as an audio file or as a video whose audio you want. |
-| `--style` | `eerie` (dark sepia, word-by-word subs), `hype` (flashes, zooms, shake, invert, big punch words), `vhs` (green tape look), `dreamy` (pink wash, letterbox, title card). |
+| `--style` | `eerie` (dark sepia, word-by-word subs), `hype` (flashes, zooms, shake, invert, big punch words), `vhs` (green tape look), `dreamy` (pink wash, letterbox, title card), `vintage` (super-8 / old camcorder: 18 fps, faded warm film, halation, grain, dust and scratches, flicker, light-leak burns; pair it with `--aspect 3:4` and `--stamp`). |
 | `--start` | Where in the song to start. If you leave it out, the script finds the biggest energy rise (the drop) and starts a few seconds before it. |
 | `--duration` | Edit length in seconds (default 20). |
 | `--lyrics` | LRC file, one `[mm:ss.xx] lyric line` per line, in song time. Words are spread across each line and snapped to vocal onsets. For exact timing, give each word its own time: `[00:14.00] <00:14.00>hundred <00:14.40>bands`. A tag with no text marks where the previous line clears. |
 | `--subs` | Override the subtitle mode: `build`, `punch`, `glow`, `none`. |
+| `--stamp` | Camcorder date stamp in the corner, e.g. `--stamp "NOV 01 2026"`. |
 | `--title` | Title card text, e.g. the artist name. |
 | `--no-censor` | Keep swears uncensored (the default censors them: f\*ck). |
 | `--order` | Use the clips in the order given, one per shot, so you can tell a story. Photos (`.jpg/.png`) get a slow push-in or pull-out. |

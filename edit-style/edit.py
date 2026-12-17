@@ -13,7 +13,7 @@ import numpy as np
 
 FPS = 30
 ASPECTS = {"9:16": (1080, 1920), "1:1": (1080, 1080), "16:9": (1920, 1080),
-           "4:3": (1440, 1080), "4:5": (1080, 1350)}
+           "4:3": (1440, 1080), "4:5": (1080, 1350), "3:4": (1080, 1440)}
 
 # ---------------------------------------------------------------- styles
 STYLES = {
@@ -39,6 +39,22 @@ STYLES = {
         beats_quiet=1, beats_loud=1, stutter=False, slowmo=0.0,
         fx_loud=["zoom", "none"], fx_prob=0.3,
         prefer_dark=0.0, subs="build", letterbox=False),
+    # super-8 / old camcorder: 18 fps cadence, gate weave, faded warm film curve,
+    # red-orange halation, heavy grain, dust + scratches, flicker
+    "vintage": dict(
+        grade="fps=18,format=gbrp,scale=$W11:$H11,"
+              "crop=$W:$H:x='(iw-ow)/2+3*sin(n*1.7)+2*random(1)':y='(ih-oh)/2+3*cos(n*1.3)+2*random(2)',"
+              "curves=r='0/0.10 0.5/0.56 1/0.96':g='0/0.08 0.5/0.50 1/0.90':b='0/0.07 0.5/0.42 1/0.78',"
+              "eq=saturation=0.72:contrast=0.96:brightness='0.018*sin(t*31)':eval=frame,format=gbrp,"
+              "split[va][vb];[vb]curves=all='0/0 0.65/0 1/1',gblur=sigma=24,"
+              "colorchannelmixer=rr=1:gg=0.42:bb=0.2[vh];[va][vh]blend=all_mode=screen:all_opacity=0.6,"
+              "gblur=sigma=0.8,noise=alls=24:allf=t+u,"
+              "drawbox=x='iw*random(3)':y=0:w=2:h=ih:color=white@0.35:t=fill:enable='lt(mod(n*7919,13),2)',"
+              "drawbox=x='iw*random(5)':y='ih*random(6)':w=5:h=5:color=black@0.7:t=fill:"
+              "enable='lt(mod(n*104729,11),3)',vignette=angle=PI/3.2",
+        beats_quiet=4, beats_loud=2, stutter=False, slowmo=0.2,
+        fx_loud=["burn", "zoom", "none", "none"], fx_prob=0.35,
+        prefer_dark=0.4, subs="build", letterbox=False),
     "dreamy": dict(
         grade="colorbalance=rs=0.16:gs=-0.06:bs=0.10:rm=0.12:gm=-0.05:bm=0.08,"
               "eq=saturation=0.8:contrast=1.05:brightness=0.02,"
@@ -256,6 +272,8 @@ def plan_cuts(a, start, dur, style, rng, sections=None):
 def fx_filter(fx, W, H, dur):
     if fx == "flash":
         return "fade=in:st=0:d=0.12:color=white"
+    if fx == "burn":  # light leak: overexposed orange burn into the shot
+        return "fade=in:st=0:d=0.22:color=0xFF8A3C"
     if fx == "flash_dim":
         return "fade=in:st=0:d=0.25:color=black"
     if fx == "zoom":
@@ -453,6 +471,7 @@ def main():
     ap.add_argument("--no-censor", action="store_true")
     ap.add_argument("--title", help="title card text (dreamy style)")
     ap.add_argument("--letterbox", action="store_true")
+    ap.add_argument("--stamp", help="camcorder date stamp text, e.g. 'NOV 01 2026'")
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--sections", help="song-time map, e.g. '11:calm,14:loud,29.6:calm'")
     ap.add_argument("--order", action="store_true",
@@ -516,7 +535,15 @@ def main():
     run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst,
          "-c", "copy", joined])
 
-    vf = [style["grade"]]
+    W11, H11 = int(W * 1.1) // 2 * 2, int(H * 1.1) // 2 * 2
+    vf = [style["grade"].replace("$W11", str(W11)).replace("$H11", str(H11))
+          .replace("$W", str(W)).replace("$H", str(H))]
+    if args.stamp:  # camcorder date stamp
+        fs = int(min(W, H) * 0.043)
+        txt = args.stamp.replace(":", "\\:").replace("'", "")
+        vf.append("drawtext=fontfile=/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Medium.ttf:"
+                  f"text='{txt}':x=w-tw-{int(W*0.065)}:y=h-th-{int(H*0.055)}:fontsize={fs}:"
+                  "fontcolor=0xFFB14A:shadowcolor=0x80300080:shadowx=2:shadowy=2")
     if style["letterbox"] or args.letterbox:
         bar = int(H * 0.12) if H > W else int(H * 0.1)
         vf.append(f"drawbox=x=0:y=0:w=iw:h={bar}:color=black:t=fill,"
